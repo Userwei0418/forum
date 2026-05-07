@@ -1,0 +1,14 @@
+# =====================================================
+# application-dev.yml - 开发环境配置
+# =====================================================
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+knife4j:
+  enable: true
+
+logging:
+  level:
+    com.zwnsyw: DEBUG

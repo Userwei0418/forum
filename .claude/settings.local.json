@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm -v)",
+      "Bash(rm -rf forum-web)",
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(npm uninstall *)",
+      "Bash(npx @hey-api/openapi-ts --help)",
+      "Bash(npx vue-tsc *)",
+      "Bash(npx vite *)",
+      "Bash(./mvnw.cmd compile *)",
+      "Bash(java *)",
+      "Bash(npm run *)",
+      "Bash(./mvnw compile *)"
+    ]
+  }
+}

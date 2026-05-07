@@ -1,0 +1,4 @@
+/* Base reset — main styles are in assets/styles/global.css */
+#app {
+  min-height: 100vh;
+}
