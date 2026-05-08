@@ -1,18 +1,17 @@
 package com.zwnsyw.zwwwspringbootbasetemplate.model.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import javax.validation.constraints.NotNull;
+import java.io.Serializable;
 
 @Data
-@Schema(description = "帖子置顶请求")
-public class PostTopDTO {
+public class PostTopDTO implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     @NotNull(message = "帖子ID不能为空")
-    @Schema(description = "帖子ID", required = true)
     private Long id;
 
-    @Schema(description = "是否置顶（0取消 1置顶）")
-    private Integer isTop = 1;
+    @NotNull(message = "状态必须指定")
+    private Integer isTop;
 }

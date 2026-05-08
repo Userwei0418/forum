@@ -10,6 +10,7 @@ import com.zwnsyw.zwwwspringbootbasetemplate.exception.ThrowUtils;
 import com.zwnsyw.zwwwspringbootbasetemplate.mapper.CommentMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.mapper.UserMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentAddDTO;
+import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentAdminQueryDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentQueryDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentUpdateDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.Comment;
@@ -27,6 +28,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -78,6 +80,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     @Transactional
     public Long add(CommentAddDTO dto) {
         Long userId = SecurityUtils.requireUserId();
+        checkUserBan(userId);
         Post post = postService.getById(dto.getPostId());
         ThrowUtils.throwIfNull(post, ErrorCode.POST_NOT_FOUND, "帖子不存在");
 
@@ -140,11 +143,62 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         decrementPostCommentCount(comment.getPostId());
     }
 
+    @Override
+    public IPage<Comment> adminPageQuery(CommentAdminQueryDTO dto) {
+        Page<Comment> page = new Page<>(dto.getCurrent(), dto.getPageSize());
+        LambdaQueryWrapper<Comment> qw = new LambdaQueryWrapper<>();
+        if (dto.getStatus() != null && !dto.getStatus().isEmpty()) {
+            qw.eq(Comment::getStatus, dto.getStatus());
+        }
+        if (dto.getKeyword() != null && !dto.getKeyword().isEmpty()) {
+            qw.like(Comment::getContent, dto.getKeyword());
+        }
+        if (dto.getUserId() != null) {
+            qw.eq(Comment::getUserId, dto.getUserId());
+        }
+        if (dto.getPostId() != null) {
+            qw.eq(Comment::getPostId, dto.getPostId());
+        }
+        qw.orderByDesc(Comment::getCreateTime);
+        return this.page(page, qw);
+    }
+
+    @Override
+    @Transactional
+    public void adminBatchDelete(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        for (Long id : ids) {
+            Comment comment = this.getById(id);
+            if (comment != null) {
+                this.removeById(id);
+                decrementPostCommentCount(comment.getPostId());
+            }
+        }
+    }
+
     private void decrementPostCommentCount(Long postId) {
         Post post = postService.getById(postId);
         if (post != null && post.getCommentCount() > 0) {
             post.setCommentCount(post.getCommentCount() - 1);
             postService.updateById(post);
+        }
+    }
+
+    private void checkUserBan(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user == null) return;
+        String status = user.getUserStatus();
+        if (status == null) return;
+
+        if (user.getBanUntil() != null && user.getBanUntil().isBefore(LocalDateTime.now())) {
+            return;
+        }
+
+        if ("DISABLED".equals(status) || "BANNED".equals(status)) {
+            ThrowUtils.throwIf(true, ErrorCode.FORBIDDEN, "您的账号已被封禁，无法执行此操作");
+        }
+        if ("MUTED_COMMENT".equals(status)) {
+            ThrowUtils.throwIf(true, ErrorCode.FORBIDDEN, "您的评论权限已被管理员限制");
         }
     }
 

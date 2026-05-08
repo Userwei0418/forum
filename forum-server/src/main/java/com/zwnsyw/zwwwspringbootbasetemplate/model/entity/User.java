@@ -107,6 +107,16 @@ public class User implements Serializable {
     private String userStatus;
 
     /**
+     * 封禁截止时间（NULL=非封禁状态）
+     */
+    private LocalDateTime banUntil;
+
+    /**
+     * 封禁范围：ALL-全站禁言, POST-只禁发帖, COMMENT-只禁评论
+     */
+    private String banScope;
+
+    /**
      * 是否删除
      */
     @TableLogic

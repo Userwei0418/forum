@@ -244,4 +244,16 @@ public class UserController {
         Boolean result = userService.unlockUser(userId);
         return ResultUtils.success(result);
     }
+
+    /**
+     * 核弹封禁用户（管理员）：禁用+清空帖子+清空评论+重置昵称头像
+     */
+    @RequiresPermission("user:delete")
+    @PostMapping("/admin/nuke/{userId}")
+    @Operation(summary = "核弹封禁用户", description = "管理员封禁并清空该用户的所有帖子和评论，重置昵称头像")
+    public BaseResponse<Boolean> nukeUser(
+            @Parameter(description = "用户ID") @PathVariable Long userId) {
+        Boolean result = userService.nukeUser(userId);
+        return ResultUtils.success(result);
+    }
 }

@@ -145,4 +145,9 @@ public interface UserService extends IService<User> {
      * 解锁用户账户
      */
     Boolean unlockUser(Long userId);
+
+    /**
+     * 核弹封禁：禁用用户 + 清空所有帖子/评论 + 重置昵称头像
+     */
+    Boolean nukeUser(Long userId);
 }

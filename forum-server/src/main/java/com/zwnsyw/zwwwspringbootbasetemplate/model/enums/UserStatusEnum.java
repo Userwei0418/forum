@@ -11,8 +11,11 @@ import lombok.Getter;
 public enum UserStatusEnum {
 
     ACTIVE("ACTIVE", "正常"),
-    DISABLED("DISABLED", "禁用"),
-    LOCKED("LOCKED", "锁定");
+    DISABLED("DISABLED", "永久禁用"),
+    LOCKED("LOCKED", "锁定"),
+    BANNED("BANNED", "临时封禁"),
+    MUTED_POST("MUTED_POST", "禁止发帖"),
+    MUTED_COMMENT("MUTED_COMMENT", "禁止评论");
 
     private final String code;
     private final String desc;

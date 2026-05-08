@@ -87,6 +87,13 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         if (dto.getDescription() != null) category.setDescription(dto.getDescription());
         if (dto.getSort() != null) category.setSort(dto.getSort());
         if (dto.getIsAnonymous() != null) category.setIsAnonymous(dto.getIsAnonymous());
+        if (dto.getParentId() != null) {
+            if (dto.getParentId() != 0) {
+                Category parent = this.getById(dto.getParentId());
+                ThrowUtils.throwIf(parent == null, ErrorCode.CATEGORY_NOT_FOUND, "父板块不存在");
+            }
+            category.setParentId(dto.getParentId());
+        }
         if (dto.getStatus() != null) category.setStatus(dto.getStatus());
         this.updateById(category);
     }

@@ -3,6 +3,8 @@ package com.zwnsyw.zwwwspringbootbasetemplate.service.serviceimpl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.Comment;
+import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.Post;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -23,8 +25,11 @@ import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.InviteUserVO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.LoginUserVO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.UserVO;
 import com.zwnsyw.zwwwspringbootbasetemplate.security.utils.SecurityUtils;
+import com.zwnsyw.zwwwspringbootbasetemplate.service.CommentService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.LoginRetryService;
+import com.zwnsyw.zwwwspringbootbasetemplate.service.NotificationService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.PermissionCacheService;
+import com.zwnsyw.zwwwspringbootbasetemplate.service.PostService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.RoleService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.UserService;
 import com.zwnsyw.zwwwspringbootbasetemplate.utils.InviteCodeUtils;
@@ -35,6 +40,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -60,6 +66,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final LoginRetryService loginRetryService;
     private final RoleService roleService;
     private final UserRoleMapper userRoleMapper;
+    private final PostService postService;
+    private final CommentService commentService;
+    private final NotificationService notificationService;
 
     // ==================== 用户注册 ====================
 
@@ -302,11 +311,34 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         );
 
         user.setUserStatus(newStatus);
+
+        // 封禁时长与范围处理
+        if (UserStatusEnum.BANNED.getCode().equals(newStatus) && dto.getBanDurationDays() != null && dto.getBanDurationDays() > 0) {
+            user.setBanUntil(LocalDateTime.now().plusDays(dto.getBanDurationDays()));
+            user.setBanScope(dto.getBanScope() != null ? dto.getBanScope() : "ALL");
+        } else if (UserStatusEnum.MUTED_POST.getCode().equals(newStatus) || UserStatusEnum.MUTED_COMMENT.getCode().equals(newStatus)) {
+            user.setBanScope(UserStatusEnum.MUTED_POST.getCode().equals(newStatus) ? "POST" : "COMMENT");
+            if (dto.getBanDurationDays() != null && dto.getBanDurationDays() > 0) {
+                user.setBanUntil(LocalDateTime.now().plusDays(dto.getBanDurationDays()));
+            } else {
+                user.setBanUntil(null);
+            }
+        } else {
+            user.setBanUntil(null);
+            user.setBanScope(null);
+        }
+
         boolean updated = this.updateById(user);
         ThrowUtils.throwIf(!updated, ErrorCode.DATABASE_ERROR, "更新用户状态失败");
 
         if (UserStatusEnum.ACTIVE.getCode().equals(newStatus)) {
             loginRetryService.unlock(user.getUserAccount());
+        }
+
+        // 发送通知给用户
+        String notifyMsg = buildBanNotifyMessage(newStatus, dto.getBanDurationDays());
+        if (notifyMsg != null) {
+            notificationService.create(userId, operatorId, "SYSTEM", userId, "USER_BAN", notifyMsg);
         }
 
         log.info("管理员 {} 将用户 {} 状态更新为 {}", operatorId, userId, newStatus);
@@ -335,6 +367,47 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         permissionCacheService.clearUserCache(userId);
 
         log.info("管理员 {} 删除用户 {}（{}）", operatorId, userId, user.getUserAccount());
+        return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Boolean nukeUser(Long userId) {
+        Long operatorId = SecurityUtils.requireUserId();
+
+        ThrowUtils.throwIf(
+                userId.equals(operatorId),
+                ErrorCode.FORBIDDEN,
+                "不能封禁自己的账号"
+        );
+
+        User user = ThrowUtils.throwIfNull(
+                this.getById(userId),
+                ErrorCode.PARAMS_ERROR,
+                String.format("用户 ID=%d 不存在", userId)
+        );
+
+        // 禁用用户
+        user.setUserStatus(UserStatusEnum.DISABLED.getCode());
+        user.setUserName("违规用户_" + userId);
+        user.setUserAvatar("https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png");
+        this.updateById(user);
+
+        // 清空所有帖子
+        postService.update(new LambdaUpdateWrapper<Post>()
+                .eq(Post::getUserId, userId)
+                .eq(Post::getIsDelete, 0)
+                .set(Post::getIsDelete, 1));
+
+        // 清空所有评论
+        commentService.update(new LambdaUpdateWrapper<Comment>()
+                .eq(Comment::getUserId, userId)
+                .eq(Comment::getIsDelete, 0)
+                .set(Comment::getIsDelete, 1));
+
+        permissionCacheService.clearUserCache(userId);
+
+        log.info("管理员 {} 核弹封禁用户 {}（{}），已清空所有帖子与评论", operatorId, userId, user.getUserAccount());
         return true;
     }
 
@@ -469,5 +542,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             return account.substring(0, 1) + "***" + account.substring(len - 1);
         }
         return account.substring(0, 3) + "****" + account.substring(len - 4);
+    }
+
+    private String buildBanNotifyMessage(String status, Integer durationDays) {
+        if (UserStatusEnum.ACTIVE.getCode().equals(status)) {
+            return "您的账号已被解除限制，恢复正常使用。请注意遵守社区规范。";
+        }
+        if (UserStatusEnum.DISABLED.getCode().equals(status)) {
+            return "您的账号已被管理员永久封禁。如有疑问，请通过其他渠道联系管理员申诉。";
+        }
+        if (UserStatusEnum.BANNED.getCode().equals(status)) {
+            String duration = durationDays != null ? durationDays + "天" : "一段时间";
+            return "您的账号已被管理员封禁" + duration + "，期间无法发帖和评论。请遵守社区规范，到期后将自动解封。";
+        }
+        if (UserStatusEnum.MUTED_POST.getCode().equals(status)) {
+            String duration = durationDays != null ? durationDays + "天" : "永久";
+            return "您的发帖权限已被管理员限制（" + duration + "）。期间仍可浏览和评论，到期后将自动恢复。";
+        }
+        if (UserStatusEnum.MUTED_COMMENT.getCode().equals(status)) {
+            String duration = durationDays != null ? durationDays + "天" : "永久";
+            return "您的评论权限已被管理员限制（" + duration + "）。期间仍可浏览和发帖，到期后将自动恢复。";
+        }
+        return null;
     }
 }

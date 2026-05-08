@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS user
     editTime     DATETIME      DEFAULT CURRENT_TIMESTAMP NOT NULL COMMENT '编辑时间',
     createTime   DATETIME      DEFAULT CURRENT_TIMESTAMP NOT NULL COMMENT '创建时间',
     updateTime   DATETIME      DEFAULT CURRENT_TIMESTAMP NOT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    userStatus   VARCHAR(10)   DEFAULT 'ACTIVE'          NOT NULL COMMENT '用户状态',
+    userStatus   VARCHAR(20)   DEFAULT 'ACTIVE'          NOT NULL COMMENT '用户状态',
     isDelete     TINYINT       DEFAULT 0                 NOT NULL COMMENT '是否删除',
     UNIQUE KEY uk_userAccount (userAccount),
     UNIQUE KEY uk_shareCode (shareCode),

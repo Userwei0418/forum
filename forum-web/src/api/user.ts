@@ -17,3 +17,8 @@ export interface UserProfile {
 export function getUserProfile(id: string): Promise<BaseResponse<UserProfile>> {
   return request.get(`/user/${id}/profile`).then(r => r.data)
 }
+
+export function nukeUser(userId: string): Promise<BaseResponse<boolean>> {
+  return request.post(`/user/admin/nuke/${userId}`).then(r => r.data)
+}
+

@@ -15,6 +15,7 @@ import com.zwnsyw.zwwwspringbootbasetemplate.security.annotation.RequiresPermiss
 import com.zwnsyw.zwwwspringbootbasetemplate.security.utils.SecurityUtils;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.CommentService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.NotificationService;
+import com.zwnsyw.zwwwspringbootbasetemplate.service.PointsService;
 import com.zwnsyw.zwwwspringbootbasetemplate.service.PostService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +36,7 @@ public class ReportController {
     private final PostService postService;
     private final CommentService commentService;
     private final NotificationService notificationService;
+    private final PointsService pointsService;
 
     @PostMapping("/submit")
     @Operation(summary = "提交举报", description = "举报帖子/评论/用户")
@@ -86,23 +88,33 @@ public class ReportController {
         reportMapper.updateById(r);
 
         if ("ACCEPTED".equals(status)) {
+            // 奖励热心举报人 5 积分
+            pointsService.addPoints(r.getReporterId(), 5, "REPORT_REWARD", "有效举报奖励");
+            notificationService.create(r.getReporterId(), 0L, "SYSTEM", r.getId(), "REPORT", "您的举报已核实有效，为感谢您对社区的支持，特奖励5积分！");
+
             if ("POST".equals(r.getTargetType())) {
                 Post post = postService.getById(r.getTargetId());
-                if (post != null) {
+                if (post != null && !"HIDDEN".equals(post.getStatus())) {
                     post.setStatus("HIDDEN");
                     postService.updateById(post);
-                    notificationService.create(post.getUserId(), adminId, "SYSTEM",
-                            post.getId(), "POST", "你的帖子因被举报已被管理员隐藏");
+                    // 对发帖者扣除 20 分惩罚
+                    pointsService.addPoints(post.getUserId(), -20, "PENALTY", "发布违规不良帖子");
+                    notificationService.create(post.getUserId(), 0L, "SYSTEM",
+                            post.getId(), "POST", "经多次举报核实，您的帖子因违规已被管理员下架，并扣除20积分作为警告！");
                 }
             } else if ("COMMENT".equals(r.getTargetType())) {
                 Comment comment = commentService.getById(r.getTargetId());
                 if (comment != null) {
-                    comment.setStatus("HIDDEN");
-                    commentService.updateById(comment);
-                    notificationService.create(comment.getUserId(), adminId, "SYSTEM",
-                            comment.getId(), "COMMENT", "你的评论因被举报已被管理员隐藏");
+                    commentService.adminDelete(comment.getId());
+                    // 扣除 10 分惩罚
+                    pointsService.addPoints(comment.getUserId(), -10, "PENALTY", "发布违规不良评论");
+                    notificationService.create(comment.getUserId(), 0L, "SYSTEM",
+                            comment.getId(), "COMMENT", "由于被多名用户举报，您的违规评论已被删除，并扣除10积分，请注意站内文明！");
                 }
             }
+        } else if ("REJECTED".equals(status)) {
+            // 若判定不构成违规
+            notificationService.create(r.getReporterId(), 0L, "SYSTEM", r.getId(), "REPORT", "管理员已核实您的举报，目标内容不构成严重违规，保留展示。感谢您的监督！");
         }
 
         return ResultUtils.success();

@@ -12,6 +12,7 @@ import com.zwnsyw.zwwwspringbootbasetemplate.mapper.PostAttachmentMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.mapper.PostMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.mapper.PostTagMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.mapper.TagMapper;
+import com.zwnsyw.zwwwspringbootbasetemplate.mapper.UserMapper;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.PostAddDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.PostQueryDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.PostUpdateDTO;
@@ -20,6 +21,7 @@ import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.Post;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.PostAttachment;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.PostTag;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.Tag;
+import com.zwnsyw.zwwwspringbootbasetemplate.model.entity.User;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.enums.PostStatusEnum;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.PostAttachmentVO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.PostDetailVO;
@@ -36,6 +38,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -53,12 +56,13 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final PointsService pointsService;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final UserMapper userMapper;
 
     public PostServiceImpl(PostTagMapper postTagMapper, TagMapper tagMapper,
                            PostAttachmentMapper attachmentMapper, CategoryMapper categoryMapper,
                            FollowService followService, SensitiveWordFilter sensitiveWordFilter,
                            PointsService pointsService, AuditService auditService,
-                           NotificationService notificationService) {
+                           NotificationService notificationService, UserMapper userMapper) {
         this.postTagMapper = postTagMapper;
         this.tagMapper = tagMapper;
         this.attachmentMapper = attachmentMapper;
@@ -68,6 +72,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.pointsService = pointsService;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -113,6 +118,9 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             String ids = followedIds.stream().map(String::valueOf).collect(Collectors.joining(","));
             qw.inSql("p.userId", ids);
         }
+
+        // 置顶帖子始终排在最前
+        qw.orderByDesc("p.isTop");
 
         String sortField = dto.getSortField() != null ? dto.getSortField() : "p.createTime";
         boolean isAsc = "asc".equalsIgnoreCase(dto.getSortOrder());
@@ -173,6 +181,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     @Transactional
     public Long add(PostAddDTO dto) {
         Long userId = SecurityUtils.requireUserId();
+        checkUserBan(userId, "POST");
         Post post = new Post();
         BeanUtils.copyProperties(dto, post);
         post.setUserId(userId);
@@ -455,5 +464,27 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         vo.setUseCount(tag.getUseCount());
         vo.setIsOfficial(tag.getIsOfficial());
         return vo;
+    }
+
+    private void checkUserBan(Long userId, String action) {
+        User user = userMapper.selectById(userId);
+        if (user == null) return;
+        String status = user.getUserStatus();
+        if (status == null) return;
+
+        // 检查定时封禁是否已过期
+        if (user.getBanUntil() != null && user.getBanUntil().isBefore(LocalDateTime.now())) {
+            return; // ban expired, allow action
+        }
+
+        if ("DISABLED".equals(status) || "BANNED".equals(status)) {
+            ThrowUtils.throwIf(true, ErrorCode.FORBIDDEN, "您的账号已被封禁，无法执行此操作");
+        }
+        if ("MUTED_POST".equals(status) && "POST".equals(action)) {
+            ThrowUtils.throwIf(true, ErrorCode.FORBIDDEN, "您的发帖权限已被管理员限制");
+        }
+        if ("MUTED_COMMENT".equals(status) && "COMMENT".equals(action)) {
+            ThrowUtils.throwIf(true, ErrorCode.FORBIDDEN, "您的评论权限已被管理员限制");
+        }
     }
 }

@@ -28,6 +28,9 @@ public class CategoryUpdateDTO {
     @Schema(description = "是否允许匿名发帖")
     private Integer isAnonymous;
 
+    @Schema(description = "父板块ID")
+    private Long parentId;
+
     @Schema(description = "状态（1启用 0禁用）")
     private Integer status;
 }

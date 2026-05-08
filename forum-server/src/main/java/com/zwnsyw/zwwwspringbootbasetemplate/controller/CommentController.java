@@ -4,6 +4,7 @@ import com.zwnsyw.zwwwspringbootbasetemplate.common.response.BaseResponse;
 import com.zwnsyw.zwwwspringbootbasetemplate.common.response.PageResult;
 import com.zwnsyw.zwwwspringbootbasetemplate.common.response.ResultUtils;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentAddDTO;
+import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentAdminQueryDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentQueryDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.dto.CommentUpdateDTO;
 import com.zwnsyw.zwwwspringbootbasetemplate.model.vo.CommentVO;
@@ -16,6 +17,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/comment")
@@ -62,6 +65,21 @@ public class CommentController {
     public BaseResponse<?> adminDelete(
             @Parameter(description = "评论ID") @PathVariable Long id) {
         commentService.adminDelete(id);
+        return ResultUtils.success();
+    }
+
+    @RequiresPermission("forum:comment:remove")
+    @GetMapping("/admin/page")
+    @Operation(summary = "全站评论列表", description = "管理员查看全站评论流水")
+    public BaseResponse<?> adminPage(CommentAdminQueryDTO dto) {
+        return ResultUtils.success(commentService.adminPageQuery(dto));
+    }
+
+    @RequiresPermission("forum:comment:remove")
+    @PostMapping("/admin/batch-delete")
+    @Operation(summary = "批量删除评论", description = "管理员批量删除评论")
+    public BaseResponse<?> adminBatchDelete(@RequestBody List<Long> ids) {
+        commentService.adminBatchDelete(ids);
         return ResultUtils.success();
     }
 }

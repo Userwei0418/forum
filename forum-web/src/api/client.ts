@@ -22,7 +22,7 @@ axiosInstance.interceptors.response.use(
     const res = response.data
     // 后端统一响应体：{ code, message, data }
     if (res.code !== undefined && res.code !== 0) {
-      ElMessage.error(res.message || '请求失败')
+      ElMessage.error(res.description || res.message || '请求失败')
       if (res.code === 40100) {
         localStorage.removeItem('token')
         router.push('/login')
