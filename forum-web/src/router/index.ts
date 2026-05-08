@@ -9,6 +9,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'Home', component: () => import('@/views/home/HomePage.vue') },
       { path: 'category/:id', name: 'Category', component: () => import('@/views/category/CategoryPage.vue') },
+      { path: 'search', name: 'Search', component: () => import('@/views/search/SearchPage.vue') },
       { path: 'post/:id', name: 'PostDetail', component: () => import('@/views/post/PostDetail.vue') },
       { path: 'post/create', name: 'PostCreate', component: () => import('@/views/post/PostCreate.vue'), meta: { requiresAuth: true } },
       { path: 'user/:id/follows', name: 'FollowList', component: () => import('@/views/user/FollowListPage.vue') },

@@ -31,6 +31,7 @@ const submitting = ref(false)
 const savingDraft = ref(false)
 const textareaRef = ref<InstanceType<typeof HTMLTextAreaElement> | null>(null)
 const fileInputRef = ref<InstanceType<typeof HTMLInputElement> | null>(null)
+const mobileTab = ref('edit')
 
 const postTypeOptions = [
   { label: '普通', value: 'NORMAL' },
@@ -207,10 +208,16 @@ onMounted(async () => {
         <input ref="fileInputRef" type="file" accept=".md,.markdown,.txt" style="display:none" @change="handleFileImport" />
       </div>
 
+      <!-- Mobile Tabs for Editor/Preview -->
+      <div class="mobile-editor-tabs show-on-mobile-flex">
+        <div class="m-tab" :class="{ active: mobileTab === 'edit' }" @click="mobileTab = 'edit'">编辑</div>
+        <div class="m-tab" :class="{ active: mobileTab === 'preview' }" @click="mobileTab = 'preview'">预览</div>
+      </div>
+
       <!-- Editor -->
-      <div class="editor-container">
+      <div class="editor-container" :class="'mobile-view-' + mobileTab">
         <div class="editor-pane">
-          <div class="pane-header">Markdown</div>
+          <div class="pane-header hide-on-mobile">Markdown</div>
           <textarea
             ref="textareaRef"
             v-model="form.content"
@@ -263,6 +270,84 @@ onMounted(async () => {
 
 .form-actions { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
 .editor-hint { font-size: 12px; color: #bbb; }
+
+/* Mobile Tabs */
+.mobile-editor-tabs {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .post-create {
+    padding: 0;
+  }
+  .form-top {
+    padding: 16px;
+    gap: 12px;
+  }
+  .form-meta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .form-meta .el-select, .form-meta .el-checkbox {
+    width: 100% !important;
+  }
+  .editor-toolbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding: 8px 12px;
+  }
+
+  .mobile-editor-tabs {
+    display: flex;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    margin-bottom: 8px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .m-tab {
+    flex: 1;
+    text-align: center;
+    padding: 8px 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+    border-radius: 6px;
+    transition: all 0.2s;
+  }
+  .m-tab.active {
+    background: var(--brand-color, var(--el-color-primary));
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .editor-container {
+    height: 400px;
+  }
+  .mobile-view-edit .preview-pane {
+    display: none;
+  }
+  .mobile-view-edit .editor-pane {
+    border-right: none;
+  }
+  .mobile-view-preview .editor-pane {
+    display: none;
+  }
+
+  .form-actions {
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .form-actions .el-button {
+    width: 100%;
+    margin-left: 0 !important;
+  }
+  .editor-hint {
+    text-align: center;
+    margin-top: 8px;
+  }
+}
 </style>
 
 <style>

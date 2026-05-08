@@ -51,6 +51,7 @@ const convUserId = ref<string | null>(null)
 const messages = ref<MessageItem[]>([])
 const msgText = ref('')
 const msgLoading = ref(false)
+const showMobileConversation = ref(false)
 
 const loadContacts = async () => {
   try {
@@ -62,6 +63,7 @@ const loadContacts = async () => {
 const openConversation = async (uid: string) => {
   convUserId.value = uid
   msgLoading.value = true
+  showMobileConversation.value = true
   try {
     await markConversationRead(uid)
     const res = await getConversation(uid)
@@ -69,6 +71,10 @@ const openConversation = async (uid: string) => {
   } finally {
     msgLoading.value = false
   }
+}
+
+const closeMobileConversation = () => {
+  showMobileConversation.value = false
 }
 
 const sendMessage = async () => {
@@ -136,7 +142,7 @@ onMounted(() => {
     </div>
 
     <!-- ===== 私信 ===== -->
-    <div v-if="activeTab === 'messages'" class="msg-layout">
+    <div v-if="activeTab === 'messages'" class="msg-layout" :class="{ 'show-conversation': showMobileConversation }">
       <div class="contact-list">
         <div
           v-for="c in contacts"
@@ -156,6 +162,10 @@ onMounted(() => {
       </div>
       <div class="conversation">
         <template v-if="convUserId">
+          <div class="conv-header show-on-mobile-flex">
+            <el-icon @click="closeMobileConversation" style="margin-right: 8px; font-size: 20px;"><ArrowLeft /></el-icon>
+            返回记录
+          </div>
           <div class="conv-messages" v-loading="msgLoading">
             <div
               v-for="m in messages"
@@ -243,5 +253,52 @@ onMounted(() => {
   padding: 10px 12px;
   border-top: 1px solid var(--el-border-color-light);
   background: #fafafa;
+}
+
+.conv-header {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .message-center {
+    padding: 0;
+  }
+  .msg-layout {
+    height: calc(100vh - 180px); /* 适应移动端屏幕高度 */
+    flex-direction: column;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* 默认只显示联系人列表 */
+  .contact-list {
+    width: 100%;
+    border-right: none;
+    display: block;
+  }
+  /* 默认隐藏聊天区域 */
+  .conversation {
+    display: none;
+  }
+
+  /* 当选中联系人进入聊天时：隐藏列表，全屏显示聊天 */
+  .msg-layout.show-conversation .contact-list {
+    display: none;
+  }
+  .msg-layout.show-conversation .conversation {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+
+  .conv-header {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    background: #fff;
+    border-bottom: 1px solid var(--el-border-color-light);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
 }
 </style>

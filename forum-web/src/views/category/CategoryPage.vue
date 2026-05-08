@@ -5,6 +5,7 @@ import { getPostPage } from '@/api/post'
 import { getTagList } from '@/api/tag'
 import { getCategoryTree } from '@/api/category'
 import type { PostVO, TagVO } from '@/api/types'
+import PostCard from '@/components/PostCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +45,18 @@ const loadPosts = async () => {
       pageTitle.value = `标签: ${first?.tags?.find(t => t.id === tagId)?.name || tagId}`
     } else if (posts.value.length > 0) {
       pageTitle.value = posts.value[0].categoryName || '全部帖子'
+    } else {
+      // Find category name from the tree if empty
+      let found = false
+      for (const cat of categories.value) {
+        if (cat.id === id) { pageTitle.value = cat.name; found = true; break }
+        if (cat.children) {
+          for (const child of cat.children) {
+            if (child.id === id) { pageTitle.value = child.name; found = true; break }
+          }
+        }
+      }
+      if (!found) pageTitle.value = '全部帖子'
     }
   } finally {
     loading.value = false
@@ -55,31 +68,20 @@ const loadSidebar = async () => {
     const [tagRes, catRes] = await Promise.all([getTagList(), getCategoryTree()])
     tags.value = (tagRes.data ?? []).sort((a, b) => b.useCount - a.useCount)
     categories.value = catRes.data ?? []
+
+    // Call loadPosts again to properly set category name if it was initially empty
+    if (posts.value.length === 0) {
+      const id = route.params.id as string
+      for (const cat of categories.value) {
+        if (cat.id === id) pageTitle.value = cat.name
+        if (cat.children) {
+          for (const child of cat.children) {
+            if (child.id === id) pageTitle.value = child.name
+          }
+        }
+      }
+    }
   } catch { /* */ }
-}
-
-const goToPost = (id: string) => router.push(`/post/${id}`)
-const goToUser = (id: string) => router.push(`/user/${id}`)
-
-const getTypeColor = (type: string) => {
-  const map: Record<string, string> = { NORMAL: '', RESOURCE: 'success', JOB: 'warning', QUESTION: 'danger' }
-  return map[type] || 'info'
-}
-
-const getTypeLabel = (type: string) => {
-  const map: Record<string, string> = { NORMAL: '讨论', RESOURCE: '资源', JOB: '求职', QUESTION: '问答' }
-  return map[type] || type
-}
-
-const formatTime = (t: string) => {
-  if (!t) return ''
-  const d = new Date(t)
-  const now = new Date()
-  const diff = now.getTime() - d.getTime()
-  if (diff < 60000) return '刚刚'
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
-  return d.toLocaleDateString('zh-CN')
 }
 
 watch([() => route.params.id, () => route.query.tagId, () => route.query.keyword], () => {
@@ -106,40 +108,13 @@ onMounted(() => {
 
         <div v-loading="loading" element-loading-background="transparent">
           <template v-if="posts.length > 0">
-            <article
+            <!-- Reusable PostCard -->
+            <PostCard
               v-for="post in posts"
               :key="post.id"
-              class="post-card"
-              @click="goToPost(post.id)"
-            >
-              <div class="post-card-header">
-                <el-tag v-if="post.isTop" type="danger" size="small" effect="dark">置顶</el-tag>
-                <el-tag v-if="post.isFeatured" type="warning" size="small" effect="dark" style="margin-left:6px">精华</el-tag>
-                <el-tag :type="getTypeColor(post.postType) as any" size="small" style="margin-left:6px">{{ getTypeLabel(post.postType) }}</el-tag>
-              </div>
-              <h3 class="post-card-title">{{ post.title }}</h3>
-              <div v-if="post.tags && post.tags.length > 0" class="post-card-tags">
-                <el-tag
-                  v-for="tag in post.tags"
-                  :key="tag.id"
-                  size="small"
-                  type="info"
-                  effect="plain"
-                  @click.stop="router.push(`/category/0?tagId=${tag.id}`)"
-                >{{ tag.name }}</el-tag>
-              </div>
-              <div class="post-card-meta">
-                <span class="meta-author" @click.stop="goToUser(post.authorId)">
-                  <el-avatar :size="22" :src="post.authorAvatar" />
-                  {{ post.authorName }}
-                </span>
-                <span class="meta-spacer" />
-                <span class="meta-stat"><el-icon><View /></el-icon> {{ post.viewCount }}</span>
-                <span class="meta-stat"><el-icon><Star /></el-icon> {{ post.likeCount }}</span>
-                <span class="meta-stat"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}</span>
-                <span class="meta-time">{{ formatTime(post.createTime) }}</span>
-              </div>
-            </article>
+              :post="post"
+              :search-keyword="route.query.keyword as string"
+            />
 
             <el-pagination
               v-if="total > pageSize"
@@ -150,6 +125,7 @@ onMounted(() => {
               background
               style="margin-top:24px; justify-content:center; display:flex"
               @current-change="(p: number) => { currentPage = p; loadPosts() }"
+              :small="true"
             />
           </template>
           <el-empty v-else description="暂无帖子" :image-size="80" />
@@ -157,10 +133,19 @@ onMounted(() => {
       </div>
 
       <!-- Sidebar -->
-      <aside class="cat-sidebar">
+      <aside class="cat-sidebar hide-on-mobile">
         <!-- Sub-categories -->
         <div class="sidebar-card">
-          <div class="sidebar-card-title">板块分类</div>
+          <div class="sidebar-card-title">分类导航</div>
+          <div class="sb-cat-group">
+            <div
+                class="sb-cat-child sb-all"
+                :class="{ active: route.params.id === '0' && !route.query.tagId }"
+                @click="router.push(`/category/0`)"
+              >
+                <span>🌍 全部帖子</span>
+            </div>
+          </div>
           <template v-for="cat in categories" :key="cat.id">
             <div class="sb-cat-group">
               <div class="sb-cat-parent">{{ cat.name }}</div>
@@ -186,6 +171,7 @@ onMounted(() => {
               v-for="tag in tags.slice(0, 20)"
               :key="tag.id"
               class="tag-chip"
+              :class="{ active: route.query.tagId === tag.id }"
               @click="router.push(`/category/0?tagId=${tag.id}`)"
             >
               {{ tag.name }}
@@ -211,107 +197,82 @@ onMounted(() => {
   display: flex;
   align-items: baseline;
   gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
 }
-.cat-title { font-size: 22px; font-weight: 700; color: #1a1a2e; margin: 0; }
-.cat-total { font-size: 14px; color: #999; }
-
-/* Post Cards */
-.post-card {
-  background: #fff;
-  border-radius: 10px;
-  margin-bottom: 10px;
-  padding: 16px 20px;
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-  border: 1px solid transparent;
-}
-.post-card:hover {
-  border-color: var(--el-color-primary-light-6);
-  box-shadow: 0 2px 12px rgba(64,128,255,0.08);
-  transform: translateY(-1px);
-}
-.post-card-header { margin-bottom: 8px; }
-.post-card-title {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 8px 0;
-  line-height: 1.4;
-  color: #1a1a2e;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.post-card:hover .post-card-title { color: var(--el-color-primary); }
-.post-card-tags { margin-bottom: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
-.post-card-tags .el-tag { cursor: pointer; font-size: 11px; }
-
-.post-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-  color: #999;
-}
-.meta-author { display: flex; align-items: center; gap: 6px; color: #555; font-weight: 500; font-size: 13px; }
-.meta-author:hover { color: var(--el-color-primary); }
-.meta-spacer { flex: 1; }
-.meta-stat { display: flex; align-items: center; gap: 2px; }
-.meta-time { font-size: 12px; }
+.cat-title { font-size: 22px; font-weight: 700; color: var(--text-primary); margin: 0; }
+.cat-total { font-size: 14px; color: var(--text-muted); }
 
 /* Sidebar */
-.cat-sidebar { width: 250px; flex-shrink: 0; }
+.cat-sidebar { width: 260px; flex-shrink: 0; }
 .sidebar-card {
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 10px;
   padding: 16px 18px;
-  margin-bottom: 14px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  margin-bottom: 16px;
+  box-shadow: var(--card-shadow);
+  border: 1px solid var(--border-color);
 }
 .sidebar-card-title {
   font-size: 15px;
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-primary);
   margin-bottom: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border-color);
 }
 
+.sb-cat-group { margin-bottom: 8px; }
 .sb-cat-parent {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 6px 0 4px;
-  color: #555;
+  padding: 6px 0;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 .sb-cat-child {
-  font-size: 13px;
-  padding: 5px 10px;
+  font-size: 14px;
+  padding: 8px 12px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 8px;
   display: flex;
   justify-content: space-between;
-  color: #777;
-  transition: all 0.15s;
+  align-items: center;
+  color: var(--text-secondary);
+  transition: all 0.2s;
+  margin-bottom: 4px;
 }
-.sb-cat-child:hover, .sb-cat-child.active { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
-.sb-cat-count { font-size: 11px; color: #bbb; }
+.sb-cat-child:hover { background: var(--hover-bg); color: var(--brand-color); }
+.sb-cat-child.active { background: var(--brand-color); color: #fff; font-weight: 500; }
+.sb-cat-child.active .sb-cat-count { color: rgba(255,255,255,0.8); }
+.sb-all {
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--hover-bg);
+}
+.sb-cat-count { font-size: 12px; color: var(--text-muted); background: var(--bg-page); padding: 2px 8px; border-radius: 10px; }
 
-.tags-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
 .tag-chip {
   cursor: pointer;
-  padding: 3px 10px;
-  border-radius: 12px;
+  padding: 4px 12px;
+  border-radius: 14px;
   font-size: 12px;
-  background: #f5f5f5;
-  color: #666;
+  background: var(--hover-bg);
+  color: var(--text-secondary);
   transition: all 0.2s;
 }
-.tag-chip:hover { background: var(--el-color-primary-light-8); color: var(--el-color-primary); }
+.tag-chip.active { background: var(--brand-color); color: #fff; }
+.tag-chip:hover:not(.active) { background: var(--border-color); color: var(--brand-color); }
 
 @media (max-width: 900px) {
   .cat-layout { flex-direction: column; }
   .cat-sidebar { width: 100%; }
+}
+@media (max-width: 600px) {
+  .cat-title { font-size: 18px; }
+  .cat-title-bar { margin-bottom: 12px; }
 }
 </style>

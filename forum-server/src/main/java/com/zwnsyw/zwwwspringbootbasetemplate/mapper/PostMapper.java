@@ -16,7 +16,7 @@ import java.util.List;
 public interface PostMapper extends BaseMapper<Post> {
 
     @Select("SELECT p.id, p.title, p.postType, p.isTop, p.isFeatured, p.viewCount, p.likeCount, " +
-            "p.status, p.commentCount, p.createTime, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
+            "p.status, p.commentCount, p.createTime, p.isAnonymous, p.anonymousId, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
             "p.categoryId, c.name AS categoryName " +
             "FROM post p " +
             "LEFT JOIN user u ON p.userId = u.id " +
@@ -24,7 +24,7 @@ public interface PostMapper extends BaseMapper<Post> {
             "${ew.customSqlSegment}")
     IPage<PostVO> selectPostPage(Page<?> page, @Param("ew") QueryWrapper<?> queryWrapper);
 
-    @Select("SELECT p.id, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
+    @Select("SELECT p.id, p.isAnonymous, p.anonymousId, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
             "c.name AS categoryName " +
             "FROM post p " +
             "LEFT JOIN user u ON p.userId = u.id " +
@@ -34,7 +34,7 @@ public interface PostMapper extends BaseMapper<Post> {
 
     @Select("<script>" +
             "SELECT p.id, p.title, p.postType, p.isTop, p.isFeatured, p.viewCount, p.likeCount, " +
-            "p.status, p.commentCount, p.createTime, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
+            "p.status, p.commentCount, p.createTime, p.isAnonymous, p.anonymousId, p.userId AS authorId, u.userName AS authorName, u.userAvatar AS authorAvatar, " +
             "p.categoryId, c.name AS categoryName " +
             "FROM post p " +
             "LEFT JOIN user u ON p.userId = u.id " +

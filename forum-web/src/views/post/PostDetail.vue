@@ -130,6 +130,7 @@ function scrollToHeading(id: string) {
 
 // --- Scroll observer for active heading ---
 const showBackTop = ref(false)
+const mobileTocVisible = ref(false)
 function onScroll() {
   showBackTop.value = window.scrollY > 400
   // Highlight current heading
@@ -309,7 +310,6 @@ onUnmounted(() => {
         <div v-if="userStore.isLoggedIn" class="comment-form">
           <el-input v-model="newComment" type="textarea" :rows="3" placeholder="写下你的评论..." maxlength="2000" show-word-limit resize="none" />
           <div class="cf-actions">
-            <span class="cf-tip">支持 Markdown</span>
             <el-button type="primary" :loading="submitting" size="small" @click="handleSubmitComment">发布评论</el-button>
           </div>
         </div>
@@ -358,10 +358,30 @@ onUnmounted(() => {
     </nav>
   </aside>
 
-  <!-- Back to Top -->
+  <!-- Back to Top & Mobile TOC -->
   <Teleport to="body">
-    <button v-if="showBackTop" class="back-to-top" @click="scrollToTop" title="回到顶部">▲</button>
+    <div class="fixed-actions">
+      <button v-if="headings.length > 1" class="action-btn mobile-toc-btn show-on-mobile-flex" @click="mobileTocVisible = true" title="目录">
+        <el-icon><Menu /></el-icon>
+      </button>
+      <button v-if="showBackTop" class="action-btn back-to-top" @click="scrollToTop" title="回到顶部">
+        <el-icon><ArrowUp /></el-icon>
+      </button>
+    </div>
   </Teleport>
+
+  <!-- Mobile TOC Drawer -->
+  <el-drawer v-model="mobileTocVisible" title="文章目录" direction="btt" size="60%" :with-header="true" class="mobile-toc-drawer">
+    <nav class="toc-nav">
+      <a
+        v-for="h in headings"
+        :key="h.id"
+        class="toc-link"
+        :class="{ active: activeHeading === h.id, 'toc-h1': h.level === 1, 'toc-h2': h.level === 2, 'toc-h3': h.level === 3 }"
+        @click.prevent="scrollToHeading(h.id); mobileTocVisible = false"
+      >{{ h.text }}</a>
+    </nav>
+  </el-drawer>
 
   <!-- Image Lightbox -->
   <Teleport to="body">
@@ -414,19 +434,24 @@ onUnmounted(() => {
 .toc-h2 { padding-left: 20px; font-size: 12px; }
 .toc-h3 { padding-left: 32px; font-size: 12px; color: #999; }
 
-/* ===== Back to Top ===== */
-.back-to-top {
+/* ===== Back to Top & Mobile TOC ===== */
+.fixed-actions {
   position: fixed;
-  bottom: 40px;
-  right: 30px;
+  bottom: 80px; /* modified for bottom nav padding */
+  right: 20px;
   z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.action-btn {
   width: 42px;
   height: 42px;
   border-radius: 50%;
   border: none;
   background: var(--el-color-primary);
   color: #fff;
-  font-size: 16px;
+  font-size: 18px;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0,0,0,0.15);
   display: flex;
@@ -434,7 +459,40 @@ onUnmounted(() => {
   justify-content: center;
   transition: all 0.2s;
 }
-.back-to-top:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+.action-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+
+@media (max-width: 768px) {
+  .detail-card {
+    padding: 20px 16px;
+  }
+  .detail-title {
+    font-size: 22px;
+  }
+  .detail-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .dt-actions {
+    margin-top: 8px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .dt-actions .el-button {
+    flex: 1;
+    padding: 8px 0;
+  }
+  .comment-form {
+    padding: 12px;
+  }
+  .cf-actions {
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+  }
+  .comment-item {
+    padding: 12px;
+  }
+}
 
 /* ===== Article Card ===== */
 .detail-card {

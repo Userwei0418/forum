@@ -19,6 +19,9 @@ public class PostVO {
     private Integer favoriteCount;
     private LocalDateTime createTime;
 
+    private Integer isAnonymous;
+    private String anonymousId;
+
     private Long authorId;
     private String authorName;
     private String authorAvatar;

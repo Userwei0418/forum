@@ -36,4 +36,10 @@ public class PostQueryDTO extends PageRequest {
 
     @Schema(description = "关注流用户ID（查询该用户关注的作者们的帖子）")
     private Long followingUserId;
+
+    @Schema(description = "创建时间起始范围")
+    private String startTime;
+
+    @Schema(description = "创建时间结束范围")
+    private String endTime;
 }

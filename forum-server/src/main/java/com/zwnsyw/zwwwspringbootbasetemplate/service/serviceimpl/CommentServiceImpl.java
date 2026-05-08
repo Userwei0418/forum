@@ -198,13 +198,22 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         User author = userMap.get(c.getUserId());
         if (author != null) {
-            vo.setAuthorName(author.getUserName());
-            vo.setAuthorAvatar(author.getUserAvatar());
+            if (Integer.valueOf(1).equals(c.getIsAnonymous())) {
+                vo.setAuthorName("匿名同学#" + (c.getAnonymousId() != null ? c.getAnonymousId() : ""));
+                vo.setAuthorAvatar("https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png");
+                vo.setAuthorId(null);
+            } else {
+                vo.setAuthorName(author.getUserName());
+                vo.setAuthorAvatar(author.getUserAvatar());
+            }
         }
 
         if (c.getReplyToUserId() != null && c.getReplyToUserId() > 0) {
             User replyTo = userMap.get(c.getReplyToUserId());
             if (replyTo != null) {
+                // 如果回复的人也是匿名的，这里可能无法感知，
+                // 但在需求里匿名主要是保护发送人的身份。此处先保持原逻辑，
+                // 或者统一可以加上对被回复者的匿名判断。
                 vo.setReplyToUserName(replyTo.getUserName());
             }
         }

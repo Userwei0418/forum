@@ -7,6 +7,7 @@ import { useUserStore } from '@/stores/user'
 import { checkIn } from '@/api/points'
 import type { PostVO, TagVO } from '@/api/types'
 import { ElMessage } from 'element-plus'
+import PostCard from '@/components/PostCard.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -65,12 +66,28 @@ const loadTags = async () => {
   }
 }
 
+const checkLocalCheckInStatus = () => {
+  if (!userStore.isLoggedIn) return
+  const lastCheckIn = localStorage.getItem(`checkInDate_${userStore.userInfo?.id}`)
+  if (lastCheckIn === new Date().toDateString()) {
+    checkedIn.value = true
+  }
+}
+
 const handleCheckIn = async () => {
+  if (checkedIn.value) return
   try {
     await checkIn()
     checkedIn.value = true
+    localStorage.setItem(`checkInDate_${userStore.userInfo?.id}`, new Date().toDateString())
     ElMessage.success('签到成功 +5 积分')
-  } catch { /* duplicate check-in handled by interceptor */ }
+  } catch (e: any) {
+    if (e?.response?.data?.code === 42900 || e?.message?.includes('已签到')) {
+      checkedIn.value = true
+      localStorage.setItem(`checkInDate_${userStore.userInfo?.id}`, new Date().toDateString())
+      ElMessage.info('今日已签到')
+    }
+  }
 }
 
 const handleTabChange = () => {
@@ -84,35 +101,10 @@ const handlePageChange = (page: number) => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-const goToPost = (id: string) => router.push(`/post/${id}`)
-const goToUser = (id: string) => router.push(`/user/${id}`)
-const goToCategory = (id: string) => router.push(`/category/${id}`)
-
-const getTypeColor = (type: string) => {
-  const map: Record<string, string> = { NORMAL: '', RESOURCE: 'success', JOB: 'warning', QUESTION: 'danger' }
-  return map[type] || 'info'
-}
-
-const getTypeLabel = (type: string) => {
-  const map: Record<string, string> = { NORMAL: '讨论', RESOURCE: '资源', JOB: '求职', QUESTION: '问答' }
-  return map[type] || type
-}
-
-const formatTime = (t: string) => {
-  if (!t) return ''
-  const d = new Date(t)
-  const now = new Date()
-  const diff = now.getTime() - d.getTime()
-  if (diff < 60000) return '刚刚'
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
-  if (diff < 604800000) return `${Math.floor(diff / 86400000)} 天前`
-  return d.toLocaleDateString('zh-CN')
-}
-
 onMounted(() => {
   loadPosts()
   loadTags()
+  checkLocalCheckInStatus()
 })
 </script>
 
@@ -143,65 +135,12 @@ onMounted(() => {
         <!-- Post List -->
         <div v-loading="loading" class="post-list" element-loading-background="transparent">
           <template v-if="posts.length > 0">
-            <article
+            <!-- Used Reusable PostCard Component -->
+            <PostCard
               v-for="post in posts"
               :key="post.id"
-              class="post-card"
-              @click="goToPost(post.id)"
-            >
-              <div class="post-card-body">
-                <div class="post-card-left">
-                  <div class="post-card-header">
-                    <el-tag
-                      v-if="post.isTop"
-                      type="danger"
-                      size="small"
-                      effect="dark"
-                    >置顶</el-tag>
-                    <el-tag
-                      v-if="post.isFeatured"
-                      type="warning"
-                      size="small"
-                      effect="dark"
-                      style="margin-left:6px"
-                    >精华</el-tag>
-                    <el-tag
-                      :type="getTypeColor(post.postType) as any"
-                      size="small"
-                      style="margin-left:6px"
-                    >{{ getTypeLabel(post.postType) }}</el-tag>
-                  </div>
-                  <h3 class="post-card-title">{{ post.title }}</h3>
-                  <div v-if="post.tags && post.tags.length > 0" class="post-card-tags" @click.stop>
-                    <el-tag
-                      v-for="tag in post.tags"
-                      :key="tag.id"
-                      size="small"
-                      type="info"
-                      effect="plain"
-                      class="clickable-tag"
-                      @click="router.push(`/category/0?tagId=${tag.id}`)"
-                    >
-                      {{ tag.name }}
-                    </el-tag>
-                  </div>
-                  <div class="post-card-meta">
-                    <span class="meta-author" @click.stop="goToUser(post.authorId)">
-                      <el-avatar :size="22" :src="post.authorAvatar" />
-                      <span>{{ post.authorName }}</span>
-                    </span>
-                    <span class="meta-cat" @click.stop="goToCategory(post.categoryId)">
-                      {{ post.categoryName }}
-                    </span>
-                    <span class="meta-time">{{ formatTime(post.createTime) }}</span>
-                    <span class="meta-spacer" />
-                    <span class="meta-stat"><el-icon><View /></el-icon> {{ post.viewCount }}</span>
-                    <span class="meta-stat"><el-icon><Star /></el-icon> {{ post.likeCount }}</span>
-                    <span class="meta-stat"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}</span>
-                  </div>
-                </div>
-              </div>
-            </article>
+              :post="post"
+            />
 
             <el-pagination
               v-if="total > pageSize"
@@ -210,8 +149,9 @@ onMounted(() => {
               :total="total"
               layout="prev, pager, next"
               background
-              style="margin-top:24px; justify-content:center; display:flex"
+              style="margin-top: 24px; justify-content: center; display: flex"
               @current-change="handlePageChange"
+              :small="true"
             />
           </template>
           <el-empty v-else description="暂无帖子，快去发帖吧" :image-size="80" />
@@ -219,7 +159,7 @@ onMounted(() => {
       </div>
 
       <!-- ====== Sidebar ====== -->
-      <aside class="home-sidebar">
+      <aside class="home-sidebar hide-on-mobile">
         <!-- Welcome / Sign-in Card -->
         <div class="sidebar-card welcome-card">
           <template v-if="userStore.isLoggedIn">
@@ -312,15 +252,16 @@ onMounted(() => {
 
 /* Tab Bar */
 .tab-bar {
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 10px;
   padding: 4px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  box-shadow: var(--card-shadow);
+  border: 1px solid var(--border-color);
 }
 .tab-nav {
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 .tab-item {
   flex: 1;
@@ -328,89 +269,17 @@ onMounted(() => {
   padding: 10px 0;
   font-size: 14px;
   font-weight: 500;
-  color: #666;
+  color: var(--text-secondary);
   cursor: pointer;
   border-radius: 8px;
   transition: all 0.2s;
   user-select: none;
 }
-.tab-item:hover { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
-.tab-item.active { color: #fff; background: var(--el-color-primary); }
+.tab-item:hover { color: var(--brand-color); background: var(--hover-bg); }
+.tab-item.active { color: #fff; background: var(--brand-color); }
 
 /* Post Cards */
 .post-list { min-height: 400px; }
-
-.post-card {
-  background: #fff;
-  border-radius: 10px;
-  margin-bottom: 10px;
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-  border: 1px solid transparent;
-}
-.post-card:hover {
-  border-color: var(--el-color-primary-light-6);
-  box-shadow: 0 2px 12px rgba(64, 128, 255, 0.08);
-  transform: translateY(-1px);
-}
-.post-card-body {
-  display: flex;
-  padding: 16px 20px;
-}
-.post-card-left { flex: 1; min-width: 0; }
-
-.post-card-header { margin-bottom: 8px; display: flex; align-items: center; }
-
-.post-card-title {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 8px 0;
-  line-height: 1.4;
-  color: #1a1a2e;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.post-card:hover .post-card-title { color: var(--el-color-primary); }
-
-.post-card-tags { margin-bottom: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
-.clickable-tag { cursor: pointer; font-size: 11px; }
-.clickable-tag:hover { opacity: 0.75; }
-
-.post-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: #999;
-  flex-wrap: wrap;
-}
-.meta-author {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #555;
-  font-weight: 500;
-}
-.meta-author:hover { color: var(--el-color-primary); }
-.meta-cat {
-  color: var(--el-color-primary);
-  font-size: 12px;
-  padding: 1px 8px;
-  background: var(--el-color-primary-light-9);
-  border-radius: 10px;
-}
-.meta-cat:hover { background: var(--el-color-primary-light-7); }
-.meta-time { font-size: 12px; }
-.meta-spacer { flex: 1; }
-.meta-stat {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-}
 
 /* ====== Sidebar ====== */
 .home-sidebar {
@@ -419,19 +288,20 @@ onMounted(() => {
 }
 
 .sidebar-card {
-  background: #fff;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
   border-radius: 10px;
   padding: 18px;
   margin-bottom: 14px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  box-shadow: var(--card-shadow);
 }
 .sidebar-card-title {
   font-size: 15px;
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-primary);
   margin-bottom: 14px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border-color);
 }
 
 /* Welcome Card */
@@ -440,12 +310,12 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
 }
-.wc-name { font-size: 16px; font-weight: 600; }
-.wc-bio { font-size: 13px; color: #999; margin-top: 2px; }
+.wc-name { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+.wc-bio { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
 .wc-guest { text-align: center; }
 .wc-guest-icon { font-size: 36px; margin-bottom: 8px; }
-.wc-guest-text { font-size: 18px; font-weight: 700; color: #1a1a2e; margin-bottom: 4px; }
-.wc-guest-sub { font-size: 13px; color: #999; }
+.wc-guest-text { font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+.wc-guest-sub { font-size: 13px; color: var(--text-muted); }
 
 /* Tags Cloud */
 .tags-cloud {
@@ -458,30 +328,30 @@ onMounted(() => {
   padding: 3px 10px;
   border-radius: 12px;
   font-size: 12px;
-  background: #f5f5f5;
-  color: #666;
+  background: var(--hover-bg);
+  color: var(--text-secondary);
   transition: all 0.2s;
   white-space: nowrap;
 }
-.tag-chip:hover { background: var(--el-color-primary-light-8); color: var(--el-color-primary); }
+.tag-chip:hover { background: var(--brand-color); color: white; }
 .tag-size-sm { font-size: 11px; padding: 2px 8px; }
 .tag-size-md { font-size: 13px; padding: 4px 12px; font-weight: 500; }
-.tag-size-lg { font-size: 14px; padding: 5px 14px; font-weight: 600; color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.tag-size-lg { font-size: 14px; padding: 5px 14px; font-weight: 600; color: var(--brand-color); background: rgba(79, 110, 247, 0.1); }
 
 /* Quick Links */
-.quick-links { display: flex; flex-direction: column; gap: 2px; }
+.quick-links { display: flex; flex-direction: column; gap: 4px; }
 .ql-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 10px;
+  padding: 10px 12px;
   font-size: 14px;
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s;
-  color: #555;
+  color: var(--text-secondary);
 }
-.ql-item:hover { background: var(--el-fill-color-light); color: var(--el-color-primary); }
+.ql-item:hover { background: var(--hover-bg); color: var(--brand-color); }
 .ql-icon { font-size: 16px; width: 22px; text-align: center; }
 
 /* ====== Responsive ====== */

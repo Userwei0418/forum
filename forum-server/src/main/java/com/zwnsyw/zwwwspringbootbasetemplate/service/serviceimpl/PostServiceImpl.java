@@ -127,7 +127,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             List<Long> postIds = result.getRecords().stream().map(PostVO::getId).collect(Collectors.toList());
             if (!postIds.isEmpty()) {
                 Map<Long, List<TagVO>> tagMap = loadTagsGrouped(postIds);
-                result.getRecords().forEach(vo -> vo.setTags(tagMap.getOrDefault(vo.getId(), java.util.Collections.emptyList())));
+                result.getRecords().forEach(vo -> {
+                    vo.setTags(tagMap.getOrDefault(vo.getId(), java.util.Collections.emptyList()));
+
+                    // 匿名脱敏处理
+                    if (Integer.valueOf(1).equals(vo.getIsAnonymous())) {
+                        vo.setAuthorName("匿名同学#" + (vo.getAnonymousId() != null ? vo.getAnonymousId() : ""));
+                        vo.setAuthorAvatar("https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png"); // 默认匿名头像
+                        vo.setAuthorId(null); // 隐藏真实的 authorId
+                    }
+                });
             }
         }
         return result;
@@ -146,8 +155,14 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         PostVO base = baseMapper.selectPostById(id);
         if (base != null) {
-            vo.setAuthorName(base.getAuthorName());
-            vo.setAuthorAvatar(base.getAuthorAvatar());
+            if (Integer.valueOf(1).equals(post.getIsAnonymous())) {
+                vo.setAuthorName("匿名同学#" + (post.getAnonymousId() != null ? post.getAnonymousId() : ""));
+                vo.setAuthorAvatar("https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png");
+                vo.setAuthorId(null);
+            } else {
+                vo.setAuthorName(base.getAuthorName());
+                vo.setAuthorAvatar(base.getAuthorAvatar());
+            }
             vo.setCategoryName(base.getCategoryName());
         }
 
